@@ -2140,6 +2140,95 @@ add_action( 'jet-form-builder/form-handler/before-send', function( $form_handler
 } );
 
 /**
+ * Is this tour an escorted one? Same rule as the front-end data class
+ * (tour_type post meta, serialized array with "Escorted" => "true").
+ */
+function atg_post_is_escorted( $post_id ) {
+    $tour_type = get_post_meta( (int) $post_id, 'tour_type', true );
+    $tour_type = maybe_unserialize( $tour_type );
+    return is_array( $tour_type ) && isset( $tour_type['Escorted'] ) && $tour_type['Escorted'] === 'true';
+}
+
+/**
+ * Server-side deposit check for the paid booking form (35362 / 31190).
+ *
+ * JetFormBuilder's "Secure payment amount" can't be used because the deposit
+ * is a text field the browser fills in (jetform-enhancement.js), so a visitor
+ * could edit it in dev tools before paying. This recomputes the deposit on the
+ * server the same way the JS does - deposit rate (independent vs escorted, from
+ * Settings > ATG Booking Settings) x total passengers, with the optional promo
+ * discount - and refuses the submission, before any payment is created, if the
+ * submitted amount doesn't match. Passengers are counted from the chosen room
+ * types (single = 1, double/twin = 2), not from the editable passenger-count
+ * fields. Return false from the 'atg_validate_booking_deposit' filter to
+ * switch the check off.
+ */
+add_action( 'jet-form-builder/form-handler/before-send', function( $form_handler ) {
+    if ( ! is_object( $form_handler ) || ! method_exists( $form_handler, 'get_form_id' ) ) {
+        return;
+    }
+    if ( ! in_array( (int) $form_handler->get_form_id(), array_map( 'intval', atg_booking_form_ids() ), true ) ) {
+        return;
+    }
+    if ( ! apply_filters( 'atg_validate_booking_deposit', true ) ) {
+        return;
+    }
+
+    $request = ( isset( $form_handler->request_handler ) && method_exists( $form_handler->request_handler, 'get_request' ) )
+        ? (array) $form_handler->request_handler->get_request()
+        : array();
+    // phpcs:ignore WordPress.Security.NonceVerification.Missing -- JetFormBuilder verifies the request; runtime-created inputs (extra rooms) are only in $_POST.
+    $raw = wp_unslash( $_POST );
+    $all = array_merge( (array) $raw, $request );
+
+    $post_id = 0;
+    foreach ( array( 'post_id', '__queried_post_id' ) as $key ) {
+        if ( ! empty( $all[ $key ] ) ) {
+            $post_id = (int) $all[ $key ];
+            break;
+        }
+    }
+
+    // Passengers from room types: select_room, select_room_1, select_room_2, ...
+    $passengers = 0;
+    foreach ( $all as $name => $value ) {
+        if ( ! preg_match( '/^select_room(_\d+)?$/', (string) $name ) || ! is_string( $value ) || $value === '' ) {
+            continue;
+        }
+        $passengers += ( strpos( $value, 'single_occupancy' ) !== false ) ? 1 : 2;
+    }
+
+    $settings = function_exists( 'atg_get_booking_settings' ) ? atg_get_booking_settings() : array();
+    $rate = atg_post_is_escorted( $post_id )
+        ? ( isset( $settings['atg_deposit_escorted'] ) ? (float) $settings['atg_deposit_escorted'] : 500.0 )
+        : ( isset( $settings['atg_deposit_independent'] ) ? (float) $settings['atg_deposit_independent'] : 200.0 );
+
+    $expected = $passengers * $rate;
+
+    $promo_code = isset( $settings['atg_promo_code'] ) ? strtoupper( trim( (string) $settings['atg_promo_code'] ) ) : '';
+    $entered    = isset( $all['promo_code'] ) ? strtoupper( trim( (string) $all['promo_code'] ) ) : '';
+    if ( $promo_code !== '' && $entered === $promo_code && ! empty( $settings['atg_promo_discount_applies_to_deposit'] ) ) {
+        $percent  = isset( $settings['atg_promo_discount_percent'] ) ? (float) $settings['atg_promo_discount_percent'] : 0.0;
+        $expected = $expected * ( 1 - $percent / 100 );
+    }
+
+    $submitted = isset( $all['deposit'] ) ? (float) preg_replace( '/[^0-9.]/', '', (string) $all['deposit'] ) : 0.0;
+
+    if ( $passengers < 1 || abs( $submitted - $expected ) > 0.01 ) {
+        error_log( sprintf(
+            '[atg-oxford-helper] Booking deposit mismatch on form %d: submitted %.2f, expected %.2f (%d passengers, post %d).',
+            (int) $form_handler->get_form_id(),
+            $submitted,
+            $expected,
+            $passengers,
+            $post_id
+        ) );
+        // Same status JetFormBuilder uses for a failed payment ("Payment failed. Please try again.").
+        throw new \Jet_Form_Builder\Exceptions\Action_Exception( 'failed' );
+    }
+}, 5 );
+
+/**
  * Root cause of "Passenger Names" (and previously Subtotal) silently missing
  * from BOTH forms' confirmation emails, despite being filled in and visible
  * on the review page: JetFormBuilder's own field-saving pipeline
