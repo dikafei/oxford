@@ -1708,6 +1708,12 @@ document.addEventListener("DOMContentLoaded", function () {
         }
     }
 
+    // KEEP IN SYNC: this deposit rule is mirrored on the server by the
+    // 'jet-form-builder/form-handler/before-send' check in includes/frontend-data.php
+    // (atg_post_is_escorted() + the "Server-side deposit check" hook). That check
+    // refuses the booking if the submitted deposit differs from its own result.
+    // Any new discount/deposit rule must be changed in BOTH places, or real
+    // bookings will be rejected with "Payment failed".
     function calculateFixedDeposit(isPromoActive) {
         let deposit = getTotalPassengerCount() * getDepositPerPassenger();
 
