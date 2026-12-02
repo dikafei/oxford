@@ -7,6 +7,45 @@ window.atgIsCustomiseForm = function(id) {
     return window.ATG_CUSTOMISE_FORM_IDS.indexOf(String(id)) !== -1;
 };
 
+// Links saved in popups/forms with another environment's address (the dev
+// server, the production domain, with or without a sub-folder like /dikanew)
+// are pointed at the site you are actually on, so Contact Us / Booking
+// Conditions / Privacy Policy etc. stay on the current domain everywhere.
+// Needs window.atg_tour_data.home_url (set in includes/frontend-data.php).
+window.atgLocalizeUrl = function (href) {
+    const d = window.atg_tour_data || {};
+    if (!d.home_url || !href) return href;
+    let u, home;
+    try { u = new URL(href, window.location.href); home = new URL(d.home_url); } catch (e) { return href; }
+    const known = ['atgoxford.wpcomstaging.com', 'atg-oxford.co.uk', 'www.atg-oxford.co.uk'];
+    if (known.indexOf(u.hostname) === -1 || (u.hostname === home.hostname && u.pathname.indexOf(home.pathname.replace(/\/$/, '') + '/') === 0)) {
+        return href; // not one of ours, or already on this site
+    }
+    const base = home.pathname.replace(/\/$/, '');
+    let path = u.pathname;
+    if (base && path.indexOf(base + '/') === 0) path = path.slice(base.length);
+    u.protocol = home.protocol;
+    u.host = home.host;
+    u.pathname = base + path;
+    return u.toString();
+};
+window.atgLocalizeLinks = function (root) {
+    (root || document).querySelectorAll('a[href]').forEach(function (a) {
+        const fixed = window.atgLocalizeUrl(a.getAttribute('href'));
+        if (fixed && fixed !== a.getAttribute('href')) a.setAttribute('href', fixed);
+    });
+};
+// Catch every click (capture phase) so links are fixed even if added later.
+document.addEventListener('click', function (e) {
+    const a = e.target && e.target.closest ? e.target.closest('a[href]') : null;
+    if (a) window.atgLocalizeLinks({ querySelectorAll: function () { return [a]; } });
+}, true);
+['elementor/popup/show'].forEach(function (evt) {
+    window.addEventListener(evt, function () {
+        setTimeout(function () { window.atgLocalizeLinks(document.querySelector('.elementor-popup-modal') || document); }, 300);
+    });
+});
+
 document.addEventListener('DOMContentLoaded', function () {
 
     // Adjust the selector if your repeater wrapper has a custom class
@@ -1420,6 +1459,14 @@ document.addEventListener("DOMContentLoaded", function () {
         // call further down and leaving that popup's room dropdown/passenger
         // fields/subtotal never wired up.
         if (!titleElement) return;
+
+        // Escorted tours (and any tour without per-option itineraries) only have
+        // the placeholder "default_trip" - don't show it as a "Default Trip" heading.
+        if (String(buttonId || '').toLowerCase().replace(/[\s_]+/g, '_') === 'default_trip') {
+            titleElement.textContent = '';
+            titleElement.style.display = 'none';
+            return;
+        }
 
         if (buttonId) {
             // Convert button ID to a more readable format
@@ -3199,6 +3246,10 @@ document.addEventListener("DOMContentLoaded", function () {
             : (((window.atg_tour_data || {}).is_escorted || (typeof values['triptitle'] === "string" && values['triptitle'].toLowerCase().includes("escorted")))
                 ? (
                     (() => {
+                        const days = parseInt((window.atg_tour_data || {}).duration_days, 10) || 0;
+                        if (days > 0) {
+                            return days + ' day' + (days === 1 ? '' : 's');
+                        }
                         const el = document.querySelector("div.trip_duration .jet-headline__second .jet-headline__label");
                         const txt = el && el.textContent ? el.textContent.replace(/\s+/g, ' ').trim() : '';
                         return txt || values['triptitle'] || 'N/A';

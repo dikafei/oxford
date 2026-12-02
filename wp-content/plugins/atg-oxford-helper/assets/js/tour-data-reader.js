@@ -849,6 +849,10 @@ function populate_hotels(){
                         b = b.trim();
                         if (b === selectedLocation && !locationHotels.includes(a)) locationHotels.push(a);
                     });
+                    // Consistent order for every location: standard hotel(s) first,
+                    // the upgrade option last (it used to follow whatever order the
+                    // hotel records came back in, so it varied by hotel - client, 2026-12).
+                    locationHotels.sort((x, y) => (isUpgradeName(x) ? 1 : 0) - (isUpgradeName(y) ? 1 : 0));
                     const locationHasUpgrade = locationHotels.some(isUpgradeName);
 
                     locationHotels.forEach(name => {

@@ -87,6 +87,16 @@ class ATG_Tour_Frontend_Data {
         $is_escorted = $this->get_is_escorted( $post->ID );
         $tour_data['is_escorted'] = $is_escorted;
 
+        // This site's address, so links saved with another environment's
+        // domain can be pointed at the current one (atgLocalizeUrl() in jetform-enhancement.js).
+        $tour_data['home_url'] = home_url( '/' );
+
+        // Tour duration in days (meta "_duration-time"). The review page uses
+        // this for "Trip Length" / "Travel Dates" on Escorted tours instead of
+        // reading the page's Duration widget, which needs a custom CSS class
+        // (.trip_duration) that isn't on every site's single-tour template.
+        $tour_data['duration_days'] = intval( get_post_meta( $post->ID, '_duration-time', true ) );
+
         // Open-season months (from the existing "Route Open" field, meta key
         // "month"). STILL LOCALIZED but no longer applied by the calendar
         // (2026-09-29 client request - retired in favour of the "Route Open
@@ -325,7 +335,7 @@ function atg_get_route_open_date_ranges( $post_id, $meta_key = '_departure' ) {
  * @return string HTML (uses <br> between lines) - empty string if the tour
  *                 has no upcoming open-date ranges configured.
  */
-function atg_format_upcoming_route_open_dates( $post_id, $meta_key = '_departure' ) {
+function atg_format_upcoming_route_open_dates( $post_id, $meta_key = '_departure', $date_format = 'd-m-Y' ) {
     $ranges = atg_get_route_open_date_ranges( $post_id, $meta_key );
 
     if ( empty( $ranges ) ) {
@@ -371,8 +381,8 @@ function atg_format_upcoming_route_open_dates( $post_id, $meta_key = '_departure
         return $a['start_ts'] <=> $b['start_ts'];
     } );
 
-    $lines = array_map( function( $range ) {
-        return date( 'd-m-Y', $range['start_ts'] ) . ' to ' . date( 'd-m-Y', $range['end_ts'] );
+    $lines = array_map( function( $range ) use ( $date_format ) {
+        return date( $date_format, $range['start_ts'] ) . ' to ' . date( $date_format, $range['end_ts'] );
     }, $upcoming );
 
     return implode( '<br>', $lines );
@@ -458,7 +468,8 @@ add_action( 'elementor/dynamic_tags/register', function( $dynamic_tags_manager )
                 }
 
                 // phpcs:ignore WordPress.Security.EscapeOutput -- our own generated markup.
-                echo atg_format_upcoming_route_open_dates( $post_id, '_departure_escorted' );
+                // Escorted dates read "30 Mar 27 to 6 Apr 27" (client request, 2026-12).
+                echo atg_format_upcoming_route_open_dates( $post_id, '_departure_escorted', 'j M y' );
             }
         }
     }
@@ -1761,8 +1772,12 @@ function booking_summary_shortcode() {
             $wpdb->insert($fields_table, array('record_id' => $result['id'], 'field_name' => 'email_notification', 'field_value' => 'yes'), array('%d', '%s', '%s'));
 
             $headers = array('Content-Type: text/html; charset=UTF-8');
-            $client_subject = 'Booking Confirmation - #' . $ref . ' - ' . $tour_name;
-            $internal_subject = 'New Booking Notification - #' . $ref . ' - ' . $tour_name . ' - ' . $lead_full_name;
+            // get_the_title() returns HTML entities ("&#8211;" for an en dash), which
+            // showed up literally in inbox subjects - decode them for plain-text subjects.
+            $subject_tour_name = atg_plain_subject_text( $tour_name );
+            // Client subject: "Booking Request: A Fresco Trail - Escorted" (client request, 2026-12).
+            $client_subject = 'Booking Request: ' . $subject_tour_name;
+            $internal_subject = 'New Booking Notification - #' . $ref . ' - ' . $subject_tour_name . ' - ' . $lead_full_name;
 
             wp_mail($email, $client_subject, $emailContentCustomer, $headers);
 
@@ -2140,6 +2155,16 @@ add_action( 'jet-form-builder/form-handler/before-send', function( $form_handler
 } );
 
 /**
+ * Plain-text version of a trip/post title for email subjects: strips tags,
+ * decodes entities (&#8211; etc.) and turns en/em dashes into a normal hyphen.
+ */
+function atg_plain_subject_text( $text ) {
+    $text = html_entity_decode( wp_strip_all_tags( (string) $text ), ENT_QUOTES, 'UTF-8' );
+    $text = str_replace( array( "\u{2013}", "\u{2014}" ), '-', $text );
+    return trim( preg_replace( '/\s+/', ' ', $text ) );
+}
+
+/**
  * Is this tour an escorted one? Same rule as the front-end data class
  * (tour_type post meta, serialized array with "Escorted" => "true").
  */
@@ -2440,8 +2465,9 @@ add_action( 'jet-form-builder/form-record/save-record-action', function( $record
     );
 
     $headers = array( 'Content-Type: text/html; charset=UTF-8' );
-    $client_subject = 'Custom Itinerary Request Received - #' . $ref . ' - ' . $tour_name;
-    $internal_subject = 'New Custom Itinerary Request - #' . $ref . ' - ' . $tour_name . ' - ' . $lead_full_name;
+    $subject_tour_name = atg_plain_subject_text( $tour_name );
+    $client_subject = 'Booking Request: ' . $subject_tour_name;
+    $internal_subject = 'New Custom Itinerary Request - #' . $ref . ' - ' . $subject_tour_name . ' - ' . $lead_full_name;
 
     wp_mail( $email, $client_subject, $email_content_customer, $headers );
 
