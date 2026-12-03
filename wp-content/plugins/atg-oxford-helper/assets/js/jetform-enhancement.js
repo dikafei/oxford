@@ -456,8 +456,13 @@ window.atgFormatCurrency = function(amount) {
             displayEndDate = startDate;
         }
 
-        const formattedStart = window.atgFormatDDMMYYYY(displayStartDate.toISOString().split('T')[0]);
-        const formattedEnd = window.atgFormatDDMMYYYY(displayEndDate.toISOString().split('T')[0]);
+        // "30 Mar 27 to 6 Apr 27" (client request, 2026-12). Built from the
+        // plain yyyy-mm-dd strings rather than toISOString(), which shifts the
+        // day back by one in timezones ahead of UTC.
+        const pad = n => String(n).padStart(2, '0');
+        const ymd = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+        const formattedStart = window.atgFormatShortDate(ymd(displayStartDate));
+        const formattedEnd = window.atgFormatShortDate(ymd(displayEndDate));
 
         return `${formattedStart} to ${formattedEnd}`;
     }
@@ -792,7 +797,7 @@ window.atgFormatCurrency = function(amount) {
         }
 
         const flatpickrInstance = flatpickr(fakeInput, {
-            dateFormat: "d-m-Y", // hardcoded, not locale-dependent (2026-08-26)
+            dateFormat: "j M y", // "30 Mar 27" (client request, 2026-12); the stored value stays ISO (see onChange)
             disableMobile: true,
             allowInput: false,
             clickOpens: true,
@@ -808,7 +813,7 @@ window.atgFormatCurrency = function(amount) {
                 if (originalInput.value) {
                     const existing = atgParseFlexibleDate(originalInput.value);
                     if (existing) {
-                        fakeInput.value = instance.formatDate(existing, "d-m-Y");
+                        fakeInput.value = instance.formatDate(existing, "j M y");
                     }
                 }
 
@@ -2122,7 +2127,9 @@ document.addEventListener("DOMContentLoaded", function () {
                 tomorrow.setDate(tomorrow.getDate() + 1);
 
                 const instance = flatpickr(expectedDepartureInput, {
-                    dateFormat: "d-m-Y", // hardcoded, not locale-dependent (2026-08-26)
+                    dateFormat: "d-m-Y", // stored/submitted value stays dd-mm-yyyy (hardcoded, not locale-dependent, 2026-08-26)
+                    altInput: true,       // what the customer sees: "30 Mar 27" (client request, 2026-12)
+                    altFormat: "j M y",
                     minDate: tomorrow,
                     disableMobile: true,
                     allowInput: false,
@@ -2166,7 +2173,9 @@ document.addEventListener("DOMContentLoaded", function () {
                 tomorrow.setDate(tomorrow.getDate() + 1);
 
                 const instance = flatpickr(expectedDepartureInput, {
-                    dateFormat: "d-m-Y", // hardcoded, not locale-dependent (2026-08-26)
+                    dateFormat: "d-m-Y", // stored/submitted value stays dd-mm-yyyy (hardcoded, not locale-dependent, 2026-08-26)
+                    altInput: true,       // what the customer sees: "30 Mar 27" (client request, 2026-12)
+                    altFormat: "j M y",
                     minDate: tomorrow,
                     disableMobile: true,
                     allowInput: false,

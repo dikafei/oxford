@@ -431,7 +431,8 @@ add_action( 'elementor/dynamic_tags/register', function( $dynamic_tags_manager )
 
                 // phpcs:ignore WordPress.Security.EscapeOutput -- output is
                 // our own generated dd-mm-yyyy/<br> markup, nothing user-supplied.
-                echo atg_format_upcoming_route_open_dates( $post_id );
+                // Footloose/Independent dates read "30 Mar 27 to 6 Apr 27" (client request, 2026-12).
+                echo atg_format_upcoming_route_open_dates( $post_id, '_departure', 'j M y' );
             }
         }
     }

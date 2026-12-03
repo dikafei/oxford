@@ -873,6 +873,18 @@ body .additionalfields .passenger-details-container .passenger-section .jet-form
 .jfb-progress-type--default .jet-form-builder-progress-pages__item--label { display: none; }
 .booking-summary { width: 800px; max-width: 100%; margin: 0 auto; }
 .booking-summary .summary-btn { text-align: center; }
+/* Trip cards (listing template 8400): the right-hand info column (Duration /
+   Route Open or Trip dates / Price) was squeezed to ~265px, so multi-season dates
+   wrapped mid-date. Give it a fixed, wider width on desktop so each date range
+   sits on one line (client request, 2026-12). */
+@media (min-width: 1025px) {
+    .elementor-8400 .elementor-element.elementor-element-2820046 {
+        --width: 330px;
+        flex: 0 0 330px;
+        min-width: 330px;
+    }
+}
+
 /* Thank-you page look. These rules used to live only in the astra-child theme's
    style.css (not deployed on Staging), so the green logo banner and heading
    styling went missing there. Shipped from the plugin so every site matches.
