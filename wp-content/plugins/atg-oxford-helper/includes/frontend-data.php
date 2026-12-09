@@ -127,6 +127,21 @@ class ATG_Tour_Frontend_Data {
             $tour_data['pricing_twin'] = $this->get_pricing_field( $post->ID, '_pricing_twin' );
         }
 
+        // Itinerary/room-price options (JetEngine repeater, meta key "trip_options").
+        // The Footloose booking form normally gets these from an Update Fields rule
+        // (current post > post meta "trip_options"), but that rule comes back EMPTY
+        // for logged-out visitors (found 2026-12-09: it only ever worked while
+        // logged in), which made jetform-enhancement.js fall back to the hidden
+        // _pricing fields and show £11,738. Sending the same data from here works
+        // for everyone; the JS only uses it when the rule yields nothing.
+        $tour_data['trip_options'] = self::get_trip_options_for_js( $post->ID );
+
+        // Escorted fixed departure ranges (repeater meta "_departure_escorted").
+        // Same story: the form's "departure_escorted" hidden-field preset comes back
+        // empty for logged-out visitors, so the escorted date drop-down never
+        // appeared and the Footloose calendar showed instead (Barolo, 2026-12-08).
+        $tour_data['escorted_departures'] = atg_get_route_open_date_ranges( $post->ID, '_departure_escorted' );
+
         // Deposit amounts + promo code behaviour - editable under Settings > ATG Booking
         // Settings instead of being hardcoded, applies to every tour regardless of type.
         if ( function_exists( 'atg_get_booking_settings' ) ) {
@@ -220,6 +235,39 @@ class ATG_Tour_Frontend_Data {
      */
     private function get_blocked_dates( $post_id ) {
         return atg_get_route_open_date_ranges( $post_id );
+    }
+
+    /**
+     * Read the "trip_options" repeater as a plain list of string-valued rows
+     * (same shape the Update Fields rule produces: trip_duration_label, overview,
+     * itinerary, double_room, twin_room, single_occupancy and the *_upgrade prices).
+     *
+     * @param int $post_id Post ID
+     * @return array
+     */
+    public static function get_trip_options_for_js( $post_id ) {
+        $raw = maybe_unserialize( get_post_meta( $post_id, 'trip_options', true ) );
+        if ( ! is_array( $raw ) ) {
+            return array();
+        }
+
+        $rows = array();
+        foreach ( array_values( $raw ) as $row ) {
+            if ( ! is_array( $row ) ) {
+                continue;
+            }
+            $clean = array();
+            foreach ( $row as $key => $value ) {
+                if ( is_scalar( $value ) ) {
+                    $clean[ $key ] = (string) $value;
+                }
+            }
+            if ( ! empty( $clean ) ) {
+                $rows[] = $clean;
+            }
+        }
+
+        return $rows;
     }
 
     /**
@@ -1672,6 +1720,166 @@ function atg_build_confirmation_email( $inner_html, $preheader = '' ) {
 </html>';
 }
 
+/**
+ * Has the deposit for this booking record actually been paid?
+ *
+ * The thank-you page used to email "Thank you for your deposit" whenever it was
+ * displayed, without checking Stripe at all - so a booking abandoned at Stripe
+ * (or one that skipped the gateway) still produced confirmation emails
+ * (test booking 2026-12-08). JetFormBuilder's Stripe gateway stores each payment in
+ * jet_fb_payments (status CREATED -> COMPLETED once Stripe confirms, or VOIDED),
+ * linked to the booking via jet_fb_payments_to_records.
+ *
+ * - If the payments tables don't exist (gateways module unused), nothing can be
+ *   verified, so this returns true (old behaviour).
+ * - Otherwise true only when a COMPLETED payment is linked to the record.
+ * - Filter 'atg_require_completed_payment' (default true) can switch the check
+ *   off, e.g. on a site with gateways disabled.
+ *
+ * @param int $record_id jet_fb_records.id
+ * @return bool
+ */
+function atg_booking_payment_completed( $record_id ) {
+    global $wpdb;
+
+    if ( ! apply_filters( 'atg_require_completed_payment', true, $record_id ) ) {
+        return true;
+    }
+
+    $payments_table = $wpdb->prefix . 'jet_fb_payments';
+    $links_table    = $wpdb->prefix . 'jet_fb_payments_to_records';
+
+    foreach ( array( $payments_table, $links_table ) as $table ) {
+        if ( $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $table ) ) !== $table ) {
+            return true;
+        }
+    }
+
+    $completed = (int) $wpdb->get_var( $wpdb->prepare(
+        "SELECT COUNT(*) FROM $payments_table p
+         INNER JOIN $links_table l ON l.payment_id = p.id
+         WHERE l.record_id = %d AND p.status = 'COMPLETED'",
+        $record_id
+    ) );
+
+    return $completed > 0;
+}
+
+/**
+ * ID of the most recent saved booking (jet_fb_records.id) for an email address -
+ * the same booking atg_get_latest_jetformbuilder_submission_by_email() returns,
+ * so the thank-you page can check that booking's payment.
+ *
+ * @return int 0 when none found.
+ */
+function atg_get_latest_booking_record_id_by_email( $form_id, $email ) {
+    global $wpdb;
+
+    if ( empty( $email ) ) {
+        return 0;
+    }
+
+    $records_table = $wpdb->prefix . 'jet_fb_records';
+    $fields_table  = $wpdb->prefix . 'jet_fb_records_fields';
+
+    return (int) $wpdb->get_var( $wpdb->prepare(
+        "SELECT r.id FROM $records_table r
+         INNER JOIN $fields_table f ON f.record_id = r.id AND f.field_name = 'email'
+         WHERE r.form_id = %d AND LOWER(TRIM(f.field_value)) = %s
+         ORDER BY r.id DESC LIMIT 1",
+        $form_id,
+        strtolower( trim( $email ) )
+    ) );
+}
+
+/**
+ * Signed booking reference (cookie).
+ *
+ * The thank-you page used to pick the booking to show from the email in its address
+ * alone - so anyone who typed an email into the URL saw that person's latest booking
+ * (name, phone, address, DOB), and two bookings from one email could be mixed up.
+ * Now, when a booking is saved, the visitor's browser gets a signed cookie holding
+ * that booking's record ID. The thank-you page shows ONLY the booking named in a
+ * valid cookie (HMAC-signed with the site's salt, so it can't be forged or guessed).
+ * Without a valid cookie the page shows a generic thank-you with no personal data.
+ */
+function atg_booking_cookie_name() {
+    return 'atg_booking_ref';
+}
+
+function atg_booking_cookie_signature( $record_id ) {
+    return hash_hmac( 'sha256', 'atg-booking-' . (int) $record_id, wp_salt( 'auth' ) );
+}
+
+function atg_set_booking_cookie( $record_id ) {
+    $record_id = (int) $record_id;
+    if ( $record_id <= 0 || headers_sent() ) {
+        return;
+    }
+
+    $value = $record_id . '.' . atg_booking_cookie_signature( $record_id );
+    setcookie( atg_booking_cookie_name(), $value, array(
+        'expires'  => time() + 2 * DAY_IN_SECONDS,
+        'path'     => defined( 'COOKIEPATH' ) && COOKIEPATH ? COOKIEPATH : '/',
+        'domain'   => defined( 'COOKIE_DOMAIN' ) && COOKIE_DOMAIN ? COOKIE_DOMAIN : '',
+        'secure'   => is_ssl(),
+        'httponly' => true,
+        // Lax: the cookie must still arrive when Stripe sends the customer back.
+        'samesite' => 'Lax',
+    ) );
+}
+
+/**
+ * @return int Booking record ID from a valid signed cookie, or 0.
+ */
+function atg_get_booking_id_from_cookie() {
+    $name = atg_booking_cookie_name();
+    if ( empty( $_COOKIE[ $name ] ) || ! is_string( $_COOKIE[ $name ] ) ) {
+        return 0;
+    }
+
+    $parts = explode( '.', wp_unslash( $_COOKIE[ $name ] ), 2 );
+    if ( count( $parts ) !== 2 || ! ctype_digit( $parts[0] ) ) {
+        return 0;
+    }
+
+    $record_id = (int) $parts[0];
+    if ( $record_id <= 0 || ! hash_equals( atg_booking_cookie_signature( $record_id ), $parts[1] ) ) {
+        return 0;
+    }
+
+    return $record_id;
+}
+
+add_action( 'jet-form-builder/form-record/save-record-action', function( $record_id, $request ) {
+    if ( ! is_array( $request ) || (int) ( $request['__form_id'] ?? 0 ) !== (int) atg_booking_form_id() ) {
+        return;
+    }
+    atg_set_booking_cookie( $record_id );
+}, 10, 2 );
+
+/**
+ * All saved fields of one booking record as field_name => value.
+ *
+ * @return array Empty when the record has no fields.
+ */
+function atg_get_booking_fields_by_record_id( $record_id ) {
+    global $wpdb;
+
+    $fields_table = $wpdb->prefix . 'jet_fb_records_fields';
+    $rows         = $wpdb->get_results( $wpdb->prepare(
+        "SELECT field_name, field_value FROM $fields_table WHERE record_id = %d",
+        (int) $record_id
+    ), ARRAY_A );
+
+    $data = array();
+    foreach ( (array) $rows as $row ) {
+        $data[ $row['field_name'] ] = $row['field_value'];
+    }
+
+    return $data;
+}
+
 function booking_summary_shortcode() {
     if (empty($_GET)) {
         return "<p>No booking details found.</p>";
@@ -1680,14 +1888,17 @@ function booking_summary_shortcode() {
     global $wpdb;
 
     // Start with whatever the redirect URL carried, then overlay the full submitted
-    // record (matched by email) - the DB record has every field the form collected.
+    // record - the DB record has every field the form collected. The record is the
+    // one named in the visitor's signed booking cookie (NOT looked up by the email in
+    // the address - see atg_get_booking_id_from_cookie()).
     $get_fields = array();
     foreach ($_GET as $key => $value) {
         $get_fields[$key] = is_string($value) ? wp_unslash($value) : $value;
     }
 
     $email = isset($get_fields['email']) ? sanitize_email($get_fields['email']) : '';
-    $submission = $email ? atg_get_latest_jetformbuilder_submission_by_email(atg_booking_form_id(), $email) : array();
+    $cookie_record_id = atg_get_booking_id_from_cookie();
+    $submission = $cookie_record_id ? atg_get_booking_fields_by_record_id($cookie_record_id) : array();
     $fields = !empty($submission) ? array_merge($get_fields, $submission) : $get_fields;
 
     if (empty($fields)) {
@@ -1706,12 +1917,42 @@ function booking_summary_shortcode() {
     $footer_phone = isset($settings['atg_footer_phone']) ? esc_html($settings['atg_footer_phone']) : '';
     $footer_email = isset($settings['atg_footer_email']) ? esc_html($settings['atg_footer_email']) : '';
 
+    // If the booking this page would show hasn't been paid, don't show its details
+    // (privacy: this page identifies the booking by email alone) and don't claim a
+    // deposit was received. Reached by going straight to the address, by refreshing,
+    // or after abandoning Stripe (2026-12-09 test).
+    if ($cookie_record_id) {
+        if (!atg_booking_payment_completed($cookie_record_id)) {
+            return '
+    <div class="booking-summary">
+		<div class="summary-logo-wrapper"><img class="booking-summary-logo" src="' . $logo_url . '"></div>
+		<h2>We haven\'t received your deposit yet.</h2>
+		<p class="booking-summary-deposit" style="text-align:center;max-width:800px;margin:24px auto;">Your booking is not confirmed until the deposit has been paid. If you have just paid, please wait a minute and refresh this page. If you need help, please contact us at <a href="mailto:' . $footer_email . '">' . $footer_email . '</a>.</p>
+		<div class="summary-btn">
+			<a class="elementor-button elementor-button-link elementor-size-sm elementor-animation-shrink" href="' . $return_url . '">
+			<span class="elementor-button-content-wrapper">
+			<span class="elementor-button-text">Go to Homepage</span></span>
+			</a>
+		</div>
+    </div>
+    ';
+        }
+    }
+
     // Send the confirmation emails (once per record) using its own full submission data.
     if ($email) {
         $fields_table = $wpdb->prefix . 'jet_fb_records_fields';
         $results = get_jetformbuilder_no_notification_records_by_email(atg_booking_form_id(), $email);
         foreach ($results as $result) {
             $ref = $result['id']; // DB record ID, used as the booking reference
+
+            // Don't email "thank you for your deposit" for a booking whose deposit
+            // hasn't been paid (abandoned at Stripe, or the gateway was skipped).
+            // Skipped BEFORE the lock/marker below, so the emails still go out
+            // later if the customer does come back and pay.
+            if ( ! atg_booking_payment_completed( $ref ) ) {
+                continue;
+            }
 
             // Atomic lock: add_option() fails (returns false) if the option name already
             // exists, because wp_options.option_name has a UNIQUE key at the DB level.
@@ -1791,6 +2032,24 @@ function booking_summary_shortcode() {
                 wp_mail($internal_recipient, $internal_subject, $emailContentInternal, $headers);
             }
         }
+    }
+
+    // No valid signed booking cookie (different browser/device, expired, or a typed
+    // URL): show no personal details - just a generic thank-you.
+    if (!$cookie_record_id) {
+        return '
+    <div class="booking-summary">
+		<div class="summary-logo-wrapper"><img class="booking-summary-logo" src="' . $logo_url . '"></div>
+		<h2>Thank you for your booking.</h2>
+		<p class="booking-summary-deposit" style="text-align:center;max-width:800px;margin:24px auto;">If your deposit has been paid, a confirmation email is on its way to you. For your privacy, booking details are only shown in the browser you booked from. If you need help, please contact us at <a href="mailto:' . $footer_email . '">' . $footer_email . '</a>.</p>
+		<div class="summary-btn">
+			<a class="elementor-button elementor-button-link elementor-size-sm elementor-animation-shrink" href="' . $return_url . '">
+			<span class="elementor-button-content-wrapper">
+			<span class="elementor-button-text">Go to Homepage</span></span>
+			</a>
+		</div>
+    </div>
+    ';
     }
 
     // Build HTML for the page

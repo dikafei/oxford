@@ -873,6 +873,28 @@ body .additionalfields .passenger-details-container .passenger-section .jet-form
 .jfb-progress-type--default .jet-form-builder-progress-pages__item--label { display: none; }
 .booking-summary { width: 800px; max-width: 100%; margin: 0 auto; }
 .booking-summary .summary-btn { text-align: center; }
+/* Dropdown arrows in the booking/customise popups: the browser's own arrow sat too
+   close to the right edge (client feedback, 2026-12-09), and it can't be moved,
+   so draw our own chevron with proper spacing. A disabled Select Room (shown until
+   a passenger count is chosen) looks greyed out. */
+#elementor-popup-modal-17925 select,
+#elementor-popup-modal-31105 select {
+    -webkit-appearance: none;
+    -moz-appearance: none;
+    appearance: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%23555' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 18px center;
+    background-size: 12px 8px;
+    padding-right: 44px !important;
+}
+
+#elementor-popup-modal-17925 select:disabled,
+#elementor-popup-modal-31105 select:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
 /* Trip cards (listing template 8400): the right-hand info column (Duration /
    Route Open or Trip dates / Price) was squeezed to ~265px, so multi-season dates
    wrapped mid-date. Give it a fixed, wider width on desktop so each date range
@@ -905,3 +927,13 @@ body .additionalfields .passenger-details-container .passenger-section .jet-form
     .booking-summary .summary-logo-wrapper { padding: 24px 20px; }
 }
 .atg-itinerary { display: none; }
+
+/* Form result messages (e.g. "Payment failed. Please try again."): breathing room
+   around the box so the Contact Us / Booking Conditions links don't touch it. */
+#elementor-popup-modal-17925 .jet-form-builder-message,
+#elementor-popup-modal-31105 .jet-form-builder-message {
+	margin: 24px 0 32px;
+	padding: 24px 20px;
+	text-align: center;
+	line-height: 1.5;
+}

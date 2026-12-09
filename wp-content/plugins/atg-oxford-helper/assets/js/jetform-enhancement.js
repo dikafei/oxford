@@ -391,6 +391,14 @@ window.atgFormatCurrency = function(amount) {
         // Look for the rule with to_set array
         const rule = parsedData.find(r => r.to_set && Array.isArray(r.to_set));
         if (!rule || !rule.to_set || rule.to_set.length === 0) {
+            // The preset is empty for logged-out visitors (it only worked while
+            // logged in), so use the same ranges sent by the plugin
+            // (atg_tour_data.escorted_departures, from "_departure_escorted").
+            const serverRanges = (window.atg_tour_data || {}).escorted_departures;
+            if (Array.isArray(serverRanges) && serverRanges.length > 0) {
+                window.jetformDatepickerConfig.dateRanges = serverRanges;
+                return true;
+            }
             // console.log("No valid date ranges found");
             return false;
         }
@@ -1080,6 +1088,30 @@ document.addEventListener("DOMContentLoaded", function () {
             // console.log("Room field wrapper not found");
         }
 
+        // Escorted tours: use the prices sent by the plugin (atg_tour_data) directly.
+        // tour-data-reader.js also overrides tripData with these, but it needs
+        // window.tripData to exist when it runs, which isn't guaranteed once
+        // LiteSpeed combines the scripts (live, 2026-12-09: Barolo showed £19571, the
+        // post ID, from the hidden-field fallback below). Doing it here removes
+        // the timing dependency.
+        const escData = window.atg_tour_data || {};
+        if (escData.is_escorted && parseInt(escData.pricing_double, 10) > 0) {
+            return [{
+                double_room: parseInt(escData.pricing_double, 10) || 0,
+                single_occupancy: parseInt(escData.pricing_single_occupancy, 10) || 0,
+                twin_room: parseInt(escData.pricing_twin, 10) || 0,
+                trip_duration_label: "default_trip"
+            }];
+        }
+
+        // The Update Fields rule above is empty for logged-out visitors (it only
+        // worked while logged in), so use the same data sent by the plugin
+        // (atg_tour_data.trip_options, read from the tour's "trip_options" meta).
+        const serverTrips = (window.atg_tour_data || {}).trip_options;
+        if (Array.isArray(serverTrips) && serverTrips.length > 0) {
+            return serverTrips;
+        }
+
         // If room field data is not available or invalid, try to get from hidden pricing fields
         // console.log("Looking for fallback pricing fields...");
         const doublePriceField = document.querySelector('input[name="_pricing"]');
@@ -1577,9 +1609,19 @@ document.addEventListener("DOMContentLoaded", function () {
     // accounted for (its own current pick is added back so choosing "Twin Room"
     // doesn't shrink its own available choices).
     function updateRoomSelectOptionsForCapacity(roomSelect, ownCount, desiredTotal, assignedTotal) {
+        // No passenger count chosen yet: nothing fits, so no room type can be picked
+        // until "Number of Passengers" is set (client request, 2026-12-09 - rooms
+        // could be selected with the passenger count still empty).
         const remainingForThisRoom = desiredTotal > 0
             ? (desiredTotal - assignedTotal + ownCount)
-            : Infinity; // no passenger count chosen yet - don't restrict
+            : 0;
+
+        roomSelect.disabled = desiredTotal <= 0;
+        if (desiredTotal <= 0) {
+            roomSelect.title = 'Please choose the number of passengers first';
+        } else if (roomSelect.title === 'Please choose the number of passengers first') {
+            roomSelect.removeAttribute('title');
+        }
 
         let selectionWasCleared = false;
 
@@ -1620,8 +1662,9 @@ document.addEventListener("DOMContentLoaded", function () {
         }
 
         if (desiredTotal <= 0) {
-            status.textContent = '';
-            status.classList.remove('atg-capacity-status--error');
+            // Only nag once they've tried to move on (Next click passes forceError).
+            status.textContent = forceError ? 'Please choose the number of passengers first.' : '';
+            status.classList.toggle('atg-capacity-status--error', !!forceError);
             return;
         }
 
@@ -1748,6 +1791,18 @@ document.addEventListener("DOMContentLoaded", function () {
             select.addEventListener('change', function() {
                 updatePassengerCapacityUI(false);
             });
+
+            // Also listen at document level (once). If the form markup gets rebuilt
+            // or moved, the listener on the select itself can be lost, which made
+            // changing "Number of Passengers" do nothing (reported 2026-12-09).
+            if (!window.atgPassengerCountDelegated) {
+                window.atgPassengerCountDelegated = true;
+                document.addEventListener('change', function(e) {
+                    if (e.target && e.target.classList && e.target.classList.contains('atg-passenger-count-select')) {
+                        updatePassengerCapacityUI(false);
+                    }
+                });
+            }
 
             field.appendChild(select);
             flexRow.appendChild(field);
