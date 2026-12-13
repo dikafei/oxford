@@ -1926,8 +1926,8 @@ function booking_summary_shortcode() {
             return '
     <div class="booking-summary">
 		<div class="summary-logo-wrapper"><img class="booking-summary-logo" src="' . $logo_url . '"></div>
-		<h2>We haven\'t received your deposit yet.</h2>
-		<p class="booking-summary-deposit" style="text-align:center;max-width:800px;margin:24px auto;">Your booking is not confirmed until the deposit has been paid. If you have just paid, please wait a minute and refresh this page. If you need help, please contact us at <a href="mailto:' . $footer_email . '">' . $footer_email . '</a>.</p>
+		<h2>Your booking has not been completed</h2>
+		<p class="booking-summary-deposit" style="text-align:center;max-width:800px;margin:24px auto;">We cannot proceed with your booking unless we receive your deposit.<br>If you have just paid, please wait a minute and refresh this page.<br>If you need help, please contact us at:<br><a href="mailto:' . $footer_email . '">' . $footer_email . '</a>' . ( $footer_phone !== '' ? ' or ' . $footer_phone : '' ) . '<br>Thank you.</p>
 		<div class="summary-btn">
 			<a class="elementor-button elementor-button-link elementor-size-sm elementor-animation-shrink" href="' . $return_url . '">
 			<span class="elementor-button-content-wrapper">
