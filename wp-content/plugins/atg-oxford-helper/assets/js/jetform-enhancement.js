@@ -2262,14 +2262,49 @@ document.addEventListener("DOMContentLoaded", function () {
     document.addEventListener("click", function (e) {
         const button = e.target.closest("a.elementor-button") || e.target.closest("button");
         // alert('test');
-        if (button && button.id) {
-            // console.log("Button clicked with ID:", button.id);
-            const tripIndex = window.tripData.tripMap[button.id];
+        if (button) {
+            // Which trip option does this Book button belong to? The button's own ID
+            // is the trip label, but that ID is EMPTY for logged-out visitors
+            // (2026-12-14: every Footloose Book button opened the 5-day option).
+            // So when there is no usable ID, use the accordion item the button sits in:
+            // match its heading to a trip label, else use its position.
+            let tripKey = button.id;
+            if (!tripKey || window.tripData.tripMap[tripKey] === undefined) {
+                tripKey = '';
+                const href = button.getAttribute('href') || '';
+                const accItem = href.indexOf('popup') !== -1 ? button.closest('.jet-accordion__item') : null;
+                if (accItem && window.tripData.tripOptions) {
+                    const norm = function (s) { return String(s || '').replace(/\s+/g, ' ').trim().toLowerCase(); };
+                    const headingEl = accItem.querySelector('.jet-toggle__label-text');
+                    const heading = headingEl ? norm(headingEl.textContent) : '';
+                    const options = window.tripData.tripOptions;
+                    let idx = -1;
+                    if (heading) {
+                        for (let i = 0; i < options.length; i++) {
+                            if (norm(options[i].trip_duration_label) === heading) { idx = i; break; }
+                        }
+                    }
+                    if (idx < 0) {
+                        const items = accItem.parentElement.children;
+                        let pos = 0;
+                        for (let i = 0; i < items.length; i++) {
+                            if (items[i].classList.contains('jet-accordion__item')) {
+                                if (items[i] === accItem) { idx = pos; break; }
+                                pos++;
+                            }
+                        }
+                    }
+                    if (idx >= 0 && options[idx]) {
+                        tripKey = options[idx].trip_duration_label || 'default_trip';
+                    }
+                }
+            }
+            const tripIndex = tripKey ? window.tripData.tripMap[tripKey] : undefined;
             if (tripIndex !== undefined) {
                 // console.log("Found trip index for button:", tripIndex);
                 window.tripData.selectedTripIndex = tripIndex;
                 window.tripData.name = tripIndex;
-                updatePopupTitle(button.id);
+                updatePopupTitle(tripKey);
                 setTimeout(function () {
                     populateRoomOptions(tripIndex);
                 }, 1000);
