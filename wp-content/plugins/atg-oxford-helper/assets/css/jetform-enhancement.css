@@ -937,3 +937,233 @@ body .additionalfields .passenger-details-container .passenger-section .jet-form
 	text-align: center;
 	line-height: 1.5;
 }
+
+/* Budget Footloose programme (trip page): Regular and Budget as two boxes. */
+.atg-plan-grid {
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	gap: 20px;
+	width: 100%;
+	margin: 0 0 8px;
+}
+.atg-plan {
+	display: flex;
+	flex-direction: column;
+	background: #fff;
+	border: 1px solid #d9dedc;
+	border-radius: 10px;
+	padding: 18px 20px 20px;
+	box-sizing: border-box;
+}
+.atg-plan--budget {
+	border: 2px solid #004c46;
+	background: #f4f9f8;
+}
+.atg-plan-head {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	margin-bottom: 10px;
+	padding-bottom: 10px;
+	border-bottom: 1px solid #e3e7e5;
+}
+.atg-plan-title {
+	font-size: 18px;
+	font-weight: 700;
+	color: #004c46;
+}
+.atg-plan-note {
+	font-size: 12px;
+	color: #6b7773;
+}
+.atg-plan-desc {
+	margin: 0 0 12px;
+	font-size: 13px;
+	line-height: 1.5;
+	color: #3d4a46;
+}
+.atg-plan-prices {
+	list-style: none;
+	margin: 0 0 16px;
+	padding: 0;
+	flex: 1 1 auto;
+}
+.atg-plan-prices li {
+	display: flex;
+	justify-content: space-between;
+	align-items: baseline;
+	gap: 12px;
+	padding: 7px 0;
+	border-bottom: 1px dashed #e3e7e5;
+	font-size: 14px;
+	line-height: 1.4;
+}
+.atg-plan-prices li:last-child { border-bottom: 0; }
+.atg-plan-price { white-space: nowrap; color: #1a1a1a; }
+.atg-plan--budget .atg-plan-price { color: #004c46; }
+.atg-plan-na { font-size: 12px; color: #8a9490; font-style: italic; }
+.atg-plan-cta { margin-top: auto; }
+.atg-plan-cta .elementor-widget-button,
+.atg-plan-cta .elementor-button-wrapper { width: 100%; }
+.atg-plan-cta .elementor-button { display: block; width: 100%; text-align: center; }
+.atg-plan-grid--stacked { grid-template-columns: 1fr; }
+
+/* Budget Footloose: Overview + Itinerary on the left, Prices on the right. */
+.atg-budget-row {
+	flex-wrap: nowrap !important;
+	gap: 30px !important;
+	align-items: flex-start !important;
+}
+.atg-budget-row > :first-child {
+	flex: 0 0 38% !important;
+	max-width: 38% !important;
+	width: 38% !important;
+}
+.atg-budget-row > :last-child {
+	flex: 1 1 0 !important;
+	max-width: none !important;
+	width: auto !important;
+	min-width: 0;
+}
+@media (max-width: 900px) {
+	.atg-budget-row { flex-direction: column !important; }
+	.atg-budget-row > :first-child,
+	.atg-budget-row > :last-child {
+		flex: 1 1 auto !important;
+		max-width: 100% !important;
+		width: 100% !important;
+	}
+}
+
+/* A row with no Budget version: just the Regular box, same width as in a pair. */
+.atg-plan-grid--single:not(.atg-plan-grid--stacked) { grid-template-columns: 1fr 1fr; }
+.atg-plan-grid--single:not(.atg-plan-grid--stacked) .atg-plan { grid-column: 1; }
+
+.atg-plan-desc ul { margin: 0; padding-left: 18px; }
+.atg-plan-desc li { margin: 0 0 6px; font-size: 13px; line-height: 1.45; }
+.atg-plan-desc a { color: #004c46; text-decoration: underline; }
+
+/* Tighter boxes so the row isn't much taller than Overview/Itinerary. */
+.atg-plan { padding: 14px 16px 16px; }
+.atg-plan-head { margin-bottom: 8px; padding-bottom: 8px; }
+.atg-plan-prices li { padding: 4px 0; font-size: 13px; }
+.atg-plan-prices { margin-bottom: 12px; }
+.atg-plan-desc { margin-bottom: 8px; }
+.atg-plan-desc li { font-size: 12.5px; line-height: 1.4; margin-bottom: 4px; }
+
+/* Overview / Itinerary cards (match the Regular / Budget boxes). */
+.atg-info-card {
+	background: #fff;
+	border: 1px solid #d9dedc;
+	border-radius: 10px;
+	padding: 14px 16px 16px;
+	margin: 0 0 20px;
+	box-sizing: border-box;
+}
+.atg-info-card:last-child { margin-bottom: 0; }
+.atg-info-card .elementor-heading-title {
+	font-size: 18px !important;
+	font-weight: 700 !important;
+	line-height: 1.3 !important;
+	color: #004c46 !important;
+	margin: 0 0 10px;
+	padding-bottom: 8px;
+	border-bottom: 1px solid #e3e7e5;
+}
+.atg-info-card .elementor-widget { margin-bottom: 0 !important; }
+.atg-info-card .jet-listing-dynamic-field__content {
+	font-size: 13.5px;
+	line-height: 1.55;
+	color: #2b3532;
+}
+.atg-info-card p { margin: 0 0 .7em; }
+.atg-info-card p:last-child { margin-bottom: 0; }
+.atg-info-card--itinerary .jet-listing-dynamic-field__content { line-height: 1.75; }
+.atg-info-card--itinerary .jet-listing-dynamic-field__content strong { color: #004c46; }
+
+.atg-info-card .elementor-widget-container,
+.atg-info-card .jet-listing-dynamic-field__content {
+	padding-left: 0 !important;
+	padding-right: 0 !important;
+	margin-left: 0 !important;
+}
+
+/* Mobile / narrow: boxes are always one full-width column. */
+/* A lone box is always full width on narrow screens; a pair stays side by side
+   while there is room (the script adds --stacked when the column is too narrow). */
+@media (max-width: 900px) {
+	.atg-plan-grid--single {
+		grid-template-columns: 1fr !important;
+	}
+	.atg-plan-grid--single .atg-plan {
+		grid-column: 1 / -1 !important;
+		width: 100%;
+	}
+}
+.atg-plan-grid--stacked { grid-template-columns: 1fr !important; }
+.atg-plan-grid--stacked .atg-plan { grid-column: 1 / -1 !important; }
+/* No stretched/blank space inside the Overview / Itinerary cards. */
+.atg-info-card .elementor-widget,
+.atg-info-card .elementor-widget-container {
+	height: auto !important;
+	min-height: 0 !important;
+}
+
+/* Notes ("Per person", "All single occupancy rooms are doubles") match the room lines. */
+.atg-plan-prices li { font-size: 14px; }
+.atg-plan-note { font-size: 14px; }
+.atg-budget-row .elementor-widget-text-editor,
+.atg-budget-row .elementor-widget-text-editor p,
+.atg-budget-row .elementor-widget-text-editor .elementor-widget-container {
+	font-size: 14px !important;
+	line-height: 1.5;
+}
+
+/* Bullet points in the Regular / Budget boxes: same size as the room lines. */
+.atg-plan-desc li { font-size: 14px; line-height: 1.45; }
+
+/* Option 1 / Option 2: both boxes look the same. */
+.atg-plan--budget { border: 1px solid #d9dedc; background: #fff; }
+.atg-plan--budget .atg-plan-price { color: #1a1a1a; }
+.atg-plan-grid--single:not(.atg-plan-grid--stacked) .atg-plan { grid-column: 1; }
+
+/* ---- Footloose Option 1 / Option 2 / Price boxes (built in the Elementor
+   "Options & Prices TEMPLATE"; the look - border, padding, fonts - is editable there).
+   Only layout helpers live here. ---- */
+.atg-oplans { align-items: stretch; margin: 0; }
+.atg-oplans > .atg-oplan,
+.atg-oplans > .atg-oplan.e-con { --width: auto; width: auto !important; flex: 1 1 300px !important; min-width: 0; box-sizing: border-box; }
+/* a lone "Price" box stays half width next to the text on desktop, full width when narrow */
+.atg-oplans > .atg-oplan--single { max-width: calc(50% - 10px); }
+.atg-oplan .elementor-widget:not(:last-child) { margin-bottom: 0; }
+.atg-budget-row .atg-oplans { margin-top: -10px; }
+.atg-oplan .elementor-widget-jet-listing-dynamic-field { border-bottom: 1px solid #eef1ef; }
+.atg-oplan .elementor-heading-title { font-size: 18px; line-height: 1.3; margin: 0; }
+.atg-oplan .elementor-widget-text-editor { padding: 8px 0 0; font-size: 14px; }
+/* price rows: label left, bold price right */
+.atg-oplan .jet-listing-dynamic-field__content { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; width: 100%; }
+.atg-oplan .jet-listing-dynamic-field__inline-wrap, .atg-oplan .jet-listing-dynamic-field,
+.atg-oplan .jet-listing-dynamic-field.display-inline { display: block; width: 100%; }
+.atg-oplan .jet-listing-dynamic-field__content { flex: 1 1 auto; }
+.atg-oplan .elementor-widget-jet-listing-dynamic-field > .elementor-widget-container { margin: 0 !important; }
+/* a price row with no value (e.g. no budget upgrade price) takes no space */
+.atg-oplan .elementor-widget-jet-listing-dynamic-field:not(:has(.jet-listing-dynamic-field__content)) { display: none; }
+.atg-oplan .atg-pl { color: #3b4541; }
+.atg-oplan .atg-pp { white-space: nowrap; color: #1a1a1a; font-weight: 700; }
+/* title with small "Per person" on the right */
+.atg-oplan, .atg-oplans > .atg-oplan.e-con { background: #fff !important; }
+.atg-oplan > .elementor-widget-heading { border-bottom: 0 !important; padding-bottom: 0 !important; margin-bottom: 0 !important; }
+/* same heading look as the Overview / Itinerary cards */
+.atg-oplan .elementor-heading-title {
+	display: flex; justify-content: space-between; align-items: baseline;
+	font-size: 18px !important; font-weight: 700 !important; line-height: 1.3 !important;
+	color: #004c46 !important; margin: 0 0 10px !important; padding-bottom: 8px; border-bottom: 1px solid #e3e7e5;
+}
+.atg-oplan .atg-oplan-sub { font-size: 12px; font-weight: 400; color: #6b7672; }
+.atg-oplan .elementor-widget-button, .atg-oplan .elementor-widget-button .elementor-button-wrapper { width: 100% !important; max-width: 100% !important; align-self: stretch; --container-widget-width: 100%; }
+.atg-oplan .elementor-widget-button .elementor-button { display: block; width: 100%; text-align: center; }
+.atg-oplan .jet-listing-dynamic-field__content { font-size: 14px; }
+.atg-oplan .elementor-widget-button { margin-top: auto; padding-top: 12px; }
+.atg-oplan .elementor-button { width: 100%; text-align: center; }
+.atg-oplan > .elementor-widget-heading { padding-bottom: 8px; margin-bottom: 8px; border-bottom: 1px solid #e3e7e5; }
+@media (max-width: 900px) { .atg-oplans > .atg-oplan, .atg-oplans > .atg-oplan--single { flex-basis: 100%; max-width: 100%; } }

@@ -136,6 +136,10 @@ class ATG_Tour_Frontend_Data {
         // for everyone; the JS only uses it when the rule yields nothing.
         $tour_data['trip_options'] = self::get_trip_options_for_js( $post->ID );
 
+        // Footloose Option 1 (budget) / Option 2 pricing section: shown automatically
+        // when this trip is not escorted and at least one itinerary has a budget price.
+        $tour_data['budget_layout'] = ( ! $is_escorted ) && self::budget_layout_enabled( $post->ID, $tour_data['trip_options'] );
+
         // Escorted fixed departure ranges (repeater meta "_departure_escorted").
         // Same story: the form's "departure_escorted" hidden-field preset comes back
         // empty for logged-out visitors, so the escorted date drop-down never
@@ -245,6 +249,22 @@ class ATG_Tour_Frontend_Data {
      * @param int $post_id Post ID
      * @return array
      */
+    public static function budget_layout_enabled( $post_id, $trip_options ) {
+        $has_budget = false;
+        foreach ( (array) $trip_options as $row ) {
+            foreach ( array( 'double_room', 'twin_room', 'single_occupancy', 'double_upgrade', 'twin_room_upgrade', 'single_occupancy_upgrade' ) as $key ) {
+                if ( isset( $row[ 'budget_' . $key ] ) && (float) $row[ 'budget_' . $key ] > 0 ) {
+                    $has_budget = true;
+                    break 2;
+                }
+            }
+        }
+        if ( ! $has_budget ) {
+            return false;
+        }
+        return true;
+    }
+
     public static function get_trip_options_for_js( $post_id ) {
         $raw = maybe_unserialize( get_post_meta( $post_id, 'trip_options', true ) );
         if ( ! is_array( $raw ) ) {
@@ -1054,6 +1074,11 @@ function atg_render_booking_detail_boxes($fields) {
     if (empty($trip_selected)) {
         $trip_selected = isset($fields['triptitle']) ? $fields['triptitle'] : (!empty($itinerary_rows) ? 'Custom Itinerary Request' : '');
     }
+    // Footloose Option 1 / Option 2: the form adds the option to triptitle.
+    $option_label = atg_booking_option_label($fields);
+    if ($option_label !== '' && atg_booking_option_label(array('triptitle' => $trip_selected)) === '') {
+        $trip_selected .= ' ' . $option_label;
+    }
     $travel_dates = atg_compute_travel_dates(
         isset($fields['_departure']) ? $fields['_departure'] : '',
         $trip_length,
@@ -1392,6 +1417,11 @@ function atg_render_booking_detail_boxes_email( $fields, $show_pricing = true ) 
     $trip_selected = $post_id ? get_the_title( $post_id ) : '';
     if ( empty( $trip_selected ) ) {
         $trip_selected = isset( $fields['triptitle'] ) ? $fields['triptitle'] : ( ! empty( $itinerary_rows ) ? 'Custom Itinerary Request' : '' );
+    }
+    // Footloose Option 1 / Option 2: the form adds the option to triptitle.
+    $option_label = atg_booking_option_label( $fields );
+    if ( $option_label !== '' && atg_booking_option_label( array( 'triptitle' => $trip_selected ) ) === '' ) {
+        $trip_selected .= ' ' . $option_label;
     }
     $travel_dates = atg_compute_travel_dates(
         isset( $fields['_departure'] ) ? $fields['_departure'] : '',
@@ -1793,6 +1823,20 @@ function atg_get_latest_booking_record_id_by_email( $form_id, $email ) {
 }
 
 /**
+ * Footloose Option 1 / Option 2: the booking form appends " (Option 1)" (budget) or
+ * " (Option 2)" to the saved `triptitle` field, but ONLY when the customer actually
+ * had a choice (the itinerary has both options). Returns that label, e.g.
+ * "(Option 1)", or '' when there is none. Older test bookings used "(Budget)".
+ */
+function atg_booking_option_label( $fields ) {
+    $title = is_array( $fields ) && isset( $fields['triptitle'] ) && is_string( $fields['triptitle'] ) ? trim( $fields['triptitle'] ) : '';
+    if ( preg_match( '/\((Option [12]|Budget)\)\s*$/i', $title, $m ) ) {
+        return '(' . $m[1] . ')';
+    }
+    return '';
+}
+
+/**
  * Signed booking reference (cookie).
  *
  * The thank-you page used to pick the booking to show from the email in its address
@@ -1979,6 +2023,11 @@ function booking_summary_shortcode() {
             $tour_name = $email_post_id ? get_the_title($email_post_id) : '';
             if (empty($tour_name)) {
                 $tour_name = isset($formFields['triptitle']) ? $formFields['triptitle'] : 'Tour';
+            }
+            // Footloose Option 1 / Option 2: flag it in the subject/title too.
+            $option_label = atg_booking_option_label($formFields);
+            if ($option_label !== '' && atg_booking_option_label(array('triptitle' => $tour_name)) === '') {
+                $tour_name .= ' ' . $option_label;
             }
 
             // "Dear <<Title>> <<Surname>>" greeting

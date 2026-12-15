@@ -1029,8 +1029,39 @@ document.addEventListener("DOMContentLoaded", function () {
         tripOptions: null,
         tripMap: {},
         selectedTripIndex: null,
+        // Budget Footloose programme: true when the customer opened the form with
+        // a "Book Budget" button (set in the click handler near the bottom). Budget
+        // uses the trip row's budget_* prices instead of the regular room prices.
+        isBudget: false,
         additionalRoomsCount: 0,
     };
+
+    // Footloose Option 1 / Option 2 label for the saved trip name, popup title and review
+    // page: " (Option 1)" for budget, " (Option 2)" for the regular price - but ONLY when
+    // this itinerary offers both (otherwise there was nothing to choose, so no label).
+    function atgOptionSuffix(tripKey) {
+        const td = window.tripData || {};
+        if (!(window.atg_tour_data || {}).budget_layout || !td.tripOptions) return '';
+        const idx = (tripKey !== undefined && tripKey !== null && td.tripMap[tripKey] !== undefined)
+            ? td.tripMap[tripKey] : td.selectedTripIndex;
+        const trip = td.tripOptions[idx];
+        if (!trip) return '';
+        const hasBudgetPrice = ['double_room', 'twin_room', 'single_occupancy', 'double_upgrade', 'twin_room_upgrade', 'single_occupancy_upgrade']
+            .some(function (k) { return parseFloat(trip['budget_' + k]) > 0; });
+        if (!hasBudgetPrice) return '';
+        return td.isBudget ? ' (Option 1)' : ' (Option 2)';
+    }
+
+    // Price for a room type on a trip row, honouring Regular vs Budget.
+    // Budget mode uses ONLY the budget_* price (a room type with no budget price
+    // isn't offered in the Budget version). Returns "" when not available.
+    function atgRoomPrice(trip, key) {
+        if (window.tripData && window.tripData.isBudget) {
+            const b = trip['budget_' + key];
+            return (b !== undefined && b !== null && b !== "" && parseFloat(b) > 0) ? b : "";
+        }
+        return trip[key];
+    }
 
     // Parse trip options from either the room field or hidden pricing fields
     function getTripOptions() {
@@ -1287,11 +1318,12 @@ document.addEventListener("DOMContentLoaded", function () {
         let optionsAdded = 0;
         roomTypes.forEach(roomType => {
             // console.log(`Checking ${roomType.key}:`, trip[roomType.key]);
-            if (trip[roomType.key] && trip[roomType.key] !== "") {
+            const roomPriceValue = atgRoomPrice(trip, roomType.key);
+            if (roomPriceValue && roomPriceValue !== "") {
                 const option = document.createElement("option");
                 option.value = `${tripIndex}_${roomType.key}`;
-                option.textContent = isCustomizeForm ? roomType.label : `${roomType.label} - £${trip[roomType.key]} per person`;
-                option.dataset.price = trip[roomType.key];
+                option.textContent = isCustomizeForm ? roomType.label : `${roomType.label} - £${roomPriceValue} per person`;
+                option.dataset.price = roomPriceValue;
                 option.dataset.roomType = roomType.key;
                 roomSelect.appendChild(option);
                 optionsAdded++;
@@ -1480,7 +1512,12 @@ document.addEventListener("DOMContentLoaded", function () {
             // Full trip option name (e.g. "5 Day Itinerary – A taste of the area...")
             // for the review/thank-you pages and emails; the popup heading below
             // still uses the short formatTitleText() version.
-            const formattedTitlen = String(buttonId).replace(/_/g, ' ').replace(/\s+/g, ' ').trim();
+            let formattedTitlen = String(buttonId).replace(/_/g, ' ').replace(/\s+/g, ' ').trim();
+            // Budget Footloose programme: flag it in the saved trip name (shows on
+            // the review page, thank-you page, both emails and the saved booking).
+            if (formattedTitlen && formattedTitlen.toLowerCase() !== 'default trip') {
+                formattedTitlen += atgOptionSuffix(buttonId);
+            }
 
             hiddenField.value = formattedTitlen;
             // console.log("Set hidden field value:", formattedTitlen);
@@ -1507,7 +1544,8 @@ document.addEventListener("DOMContentLoaded", function () {
 
         if (buttonId) {
             // Convert button ID to a more readable format
-            const formattedTitle = formatTitleText(buttonId);
+            let formattedTitle = formatTitleText(buttonId);
+            formattedTitle += atgOptionSuffix(buttonId);
 
             // Update the title text
             titleElement.textContent = formattedTitle;
@@ -2300,6 +2338,17 @@ document.addEventListener("DOMContentLoaded", function () {
                 }
             }
             const tripIndex = tripKey ? window.tripData.tripMap[tripKey] : undefined;
+            // Budget Footloose programme: "Book Budget" buttons carry data-atg-budget="1"
+            // (added by tour-data-reader.js). Any other Book button = Regular.
+            if (tripIndex !== undefined) {
+                // The flag sits on the link (old script) or on the Elementor button widget
+                // wrapper (Custom Attributes in the "Options & Prices TEMPLATE").
+                const budgetFlag = button.closest('[data-atg-budget]');
+                window.tripData.isBudget = !!budgetFlag && budgetFlag.getAttribute('data-atg-budget') === '1';
+            } else if ((button.getAttribute('href') || '').indexOf('popup') !== -1) {
+                // Some other popup (e.g. Customise my Itinerary) - never Budget.
+                window.tripData.isBudget = false;
+            }
             if (tripIndex !== undefined) {
                 // console.log("Found trip index for button:", tripIndex);
                 window.tripData.selectedTripIndex = tripIndex;
@@ -3412,7 +3461,7 @@ document.addEventListener("DOMContentLoaded", function () {
                 <div class="summary-holiday-details summary-inner-wrapper">
                     <div class="summary-container">
                         <div class="summary-title">Holiday Details</div>
-                        <div class="summary-trip-selected"><strong>Trip Selected:</strong> ${atg_tour_data.page_name || 'N/A'}</div>
+                        <div class="summary-trip-selected"><strong>Trip Selected:</strong> ${(atg_tour_data.page_name || 'N/A') + atgOptionSuffix()}</div>
                         <div class="summary-trip-length"><strong>${tripLengthLabel}:</strong> ${tripLengthText}</div>
                         <div class="summary-departure-date"><strong>Travel Dates:</strong> ${travelDatesText}</div>
                         ${itineraryListHtml}

@@ -922,3 +922,218 @@ function populate_hotels(){
 
     }, 500);
 }
+
+/* =====================================================================
+ * Budget Footloose programme (trip page)
+ *
+ * Each itinerary row (trip_options repeater) can carry budget_* room prices
+ * (budget_double_room, budget_twin_room, budget_single_occupancy and the
+ * *_upgrade versions). For a row that has at least one budget price this:
+ *   1. shows Regular and Budget prices side by side in its "Prices" list, and
+ *   2. replaces the single "Book" button with "Book Regular" + "Book Budget".
+ * Rows with no budget price are left exactly as they were (single "Book").
+ * The Budget button carries data-atg-budget="1"; the booking form
+ * (jetform-enhancement.js) reads it and switches to the budget rates.
+ * ===================================================================== */
+(function () {
+    var ROOM_KEYS = ['double_room', 'twin_room', 'single_occupancy', 'double_upgrade', 'twin_room_upgrade', 'single_occupancy_upgrade'];
+    var done = false;
+
+    function norm(s) { return String(s || '').replace(/\s+/g, ' ').trim().toLowerCase(); }
+    function budgetPrice(trip, key) {
+        var v = parseFloat(trip['budget_' + key]);
+        return v > 0 ? String(trip['budget_' + key]) : '';
+    }
+    function hasBudget(trip) {
+        return ROOM_KEYS.some(function (k) { return budgetPrice(trip, k) !== ''; });
+    }
+    // "Double room (per person)" / "Twin room upgrade (per person)" / "Single occupancy" ...
+    function roomKeyFromLabel(label) {
+        var l = norm(label);
+        var upgrade = l.indexOf('upgrade') !== -1;
+        if (l.indexOf('single') !== -1) return upgrade ? 'single_occupancy_upgrade' : 'single_occupancy';
+        if (l.indexOf('twin') !== -1) return upgrade ? 'twin_room_upgrade' : 'twin_room';
+        if (l.indexOf('double') !== -1) return upgrade ? 'double_upgrade' : 'double_room';
+        return '';
+    }
+
+    // Overview + Itinerary share the left column (each as a card); the Prices column
+    // stays on the right. Footloose rows only (a 3-column row ending in the price column).
+    function mergeColumns(priceCol) {
+        var colRow = priceCol && priceCol.parentElement;
+        if (!colRow || colRow.classList.contains('atg-budget-row')) return;
+        if (colRow.children.length === 3 && colRow.children[2] === priceCol) {
+            var colA = colRow.children[0], colB = colRow.children[1];
+            while (colB.firstChild) { colA.appendChild(colB.firstChild); }
+            colB.style.display = 'none';
+            colRow.classList.add('atg-budget-row');
+            // Overview and Itinerary each become a card (heading widget + text widget).
+            if (!colA.querySelector('.atg-info-card')) {
+                var kids = Array.prototype.slice.call(colA.children);
+                for (var k = 0; k + 1 < kids.length; k += 2) {
+                    var heading = kids[k].querySelector('.elementor-heading-title');
+                    if (!heading) { k -= 1; continue; }
+                    var infoCard = document.createElement('div');
+                    infoCard.className = 'atg-info-card' + (/itinerary/i.test(heading.textContent) ? ' atg-info-card--itinerary' : '');
+                    colA.insertBefore(infoCard, kids[k]);
+                    infoCard.appendChild(kids[k]);
+                    infoCard.appendChild(kids[k + 1]);
+                }
+            }
+        }
+    }
+
+    function init() {
+        // The Option 1 / Option 2 / Price boxes are now built in the Elementor template
+        // ("Options & Prices TEMPLATE", containers with the .atg-oplans class, shown or
+        // hidden by JetEngine dynamic visibility). When they exist, only tidy the layout.
+        var nativeWraps = document.querySelectorAll('.atg-oplans');
+        if (nativeWraps.length) {
+            Array.prototype.forEach.call(nativeWraps, function (w) { mergeColumns(w.parentElement); });
+            return;
+        }
+        if (done) return;
+        var data = window.atg_tour_data;
+        if (!data || data.is_escorted || !data.budget_layout || !Array.isArray(data.trip_options) || !data.trip_options.some(hasBudget)) return;
+        done = true;
+        var options = data.trip_options;
+
+        document.querySelectorAll('.jet-accordion__item').forEach(function (item) {
+            var bookWidget = Array.prototype.find.call(item.querySelectorAll('.elementor-widget-button'), function (w) {
+                var a = w.querySelector('a.elementor-button');
+                return a && /^book$/i.test(a.textContent.trim()) && (a.getAttribute('href') || '').indexOf('popup') !== -1;
+            });
+            if (!bookWidget) return;
+
+            // Which trip row is this item? Heading text first, then position.
+            var headingEl = item.querySelector('.jet-toggle__label-text');
+            var heading = headingEl ? norm(headingEl.textContent) : '';
+            var idx = -1, i;
+            if (heading) {
+                for (i = 0; i < options.length; i++) {
+                    if (norm(options[i].trip_duration_label) === heading) { idx = i; break; }
+                }
+            }
+            if (idx < 0) {
+                var pos = 0, siblings = item.parentElement.children;
+                for (i = 0; i < siblings.length; i++) {
+                    if (siblings[i].classList.contains('jet-accordion__item')) {
+                        if (siblings[i] === item) { idx = pos; break; }
+                        pos++;
+                    }
+                }
+            }
+            var trip = options[idx];
+            if (!trip) return;
+            // Rows without budget prices (e.g. the 8 day option) get the same styling,
+            // with just the Regular box and the single "Book" button.
+            var rowHasBudget = hasBudget(trip);
+
+            // 1. Collect the price lines (regular + budget) from the existing widgets.
+            var lines = [], priceWidgets = [];
+            item.querySelectorAll('.jet-listing-dynamic-field__content').forEach(function (el) {
+                var m = el.textContent.trim().match(/^£\s*([\d,]+(?:\.\d+)?)\s+(.*)$/);
+                if (!m) return;
+                var key = roomKeyFromLabel(m[2]);
+                if (!key) return;
+                lines.push({
+                    label: m[2].replace(/\s*\(per person\)/i, '').replace(/\s+/g, ' ').trim(),
+                    regular: m[1],
+                    budget: rowHasBudget ? budgetPrice(trip, key) : ''
+                });
+                priceWidgets.push(el.closest('.elementor-widget-jet-listing-dynamic-field'));
+            });
+
+            // 2. Two boxes: Regular | Budget, each with its own prices and Book button.
+            var budgetWidget = null;
+            var regBtn = bookWidget.querySelector('a.elementor-button');
+            regBtn.setAttribute('data-atg-budget', '0');
+            if (rowHasBudget) {
+                budgetWidget = bookWidget.cloneNode(true);
+                budgetWidget.removeAttribute('data-id');
+                var budBtn = budgetWidget.querySelector('a.elementor-button');
+                budBtn.setAttribute('data-atg-budget', '1');
+                var regText = regBtn.querySelector('.elementor-button-text');
+                var budText = budBtn.querySelector('.elementor-button-text');
+                if (regText) regText.textContent = 'Book Option 2';
+                if (budText) budText.textContent = 'Book Option 1';
+            }
+
+            var routeManagerUrl = ((window.atg_tour_data || {}).home_url || '').replace(/\/$/, '') + '/people-quality/route-managers/';
+            // Option 1 / Option 2 intro text: to be decided by the client, so none for now
+            // (the card() helper shows a description only when it is non-empty).
+            var regularDesc = '';
+            var budgetDesc = '';
+
+            function esc(t) { return String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;'); }
+            function card(kind, title, note, priceOf, desc) {
+                var rows = lines.map(function (l) {
+                    var price = priceOf(l);
+                    return '<li><span class="atg-plan-label">' + esc(l.label) + '</span>'
+                        + (price ? '<strong class="atg-plan-price">£' + esc(price) + '</strong>'
+                                 : '<span class="atg-plan-na">Not available</span>')
+                        + '</li>';
+                }).join('');
+                var box = document.createElement('div');
+                box.className = 'atg-plan atg-plan--' + kind;
+                box.innerHTML = '<div class="atg-plan-head"><span class="atg-plan-title">' + title + '</span>'
+                    + '<span class="atg-plan-note">' + note + '</span></div>'
+                    + (desc ? '<div class="atg-plan-desc">' + desc + '</div>' : '')
+                    + '<ul class="atg-plan-prices">' + rows + '</ul><div class="atg-plan-cta"></div>';
+                return box;
+            }
+            var origParent = bookWidget.parentNode, origNext = bookWidget.nextSibling;
+            var grid = document.createElement('div');
+            grid.className = 'atg-plan-grid';
+            var regCard = card('regular', rowHasBudget ? 'Option 2' : 'Price', 'Per person', function (l) { return l.regular; },
+                regularDesc);
+            var budCard = !rowHasBudget ? null : card('budget', 'Option 1', 'Per person', function (l) { return l.budget; },
+                budgetDesc);
+            regCard.querySelector('.atg-plan-cta').appendChild(bookWidget);
+            if (budCard) {
+                budCard.querySelector('.atg-plan-cta').appendChild(budgetWidget);
+                grid.appendChild(budCard);   // Option 1 (budget) first
+            } else {
+                grid.classList.add('atg-plan-grid--single');
+            }
+            grid.appendChild(regCard);       // Option 2
+
+            if (priceWidgets.length) {
+                var lastPrice = priceWidgets[priceWidgets.length - 1];
+                lastPrice.parentNode.insertBefore(grid, lastPrice.nextSibling);
+                priceWidgets.forEach(function (w) { if (w) w.style.display = 'none'; });
+            } else {
+                // No price widgets found - put the two boxes where the button was.
+                origParent.insertBefore(grid, origNext);
+            }
+
+            // The "Prices (per person)" heading is replaced by the box titles.
+            var priceCol0 = grid.closest('.e-con');
+            if (priceCol0) {
+                Array.prototype.forEach.call(priceCol0.querySelectorAll('.elementor-widget-heading'), function (h) {
+                    if (/^\s*prices\b/i.test(h.textContent)) { h.style.display = 'none'; }
+                });
+            }
+
+            // Layout: Overview + Itinerary share the left column, Prices get a wider
+            // right column (so Regular and Budget fit side by side and the row is
+            // no taller than the text). Only done for rows that have a budget
+            // version, i.e. Footloose - guided/escorted pages never reach here.
+            mergeColumns(grid.closest('.e-con'));
+
+            // Side by side when there is room, stacked when the column is narrow.
+            var layoutGrid = function () {
+                grid.classList.toggle('atg-plan-grid--stacked', grid.parentNode.getBoundingClientRect().width < 460);
+            };
+            layoutGrid();
+            window.addEventListener('resize', layoutGrid);
+        });
+    }
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', init);
+    } else {
+        init();
+    }
+    window.addEventListener('load', init);
+})();
