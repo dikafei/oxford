@@ -959,26 +959,39 @@ function populate_hotels(){
 
     // Overview + Itinerary share the left column (each as a card); the Prices column
     // stays on the right. Footloose rows only (a 3-column row ending in the price column).
-    function mergeColumns(priceCol) {
+    // Wraps each heading + text widget pair in a column into a white card.
+    function wrapInfoCards(col) {
+        if (!col || col.querySelector('.atg-info-card')) return;
+        var kids = Array.prototype.slice.call(col.children);
+        for (var k = 0; k + 1 < kids.length; k += 2) {
+            var heading = kids[k].querySelector('.elementor-heading-title');
+            if (!heading) { k -= 1; continue; }
+            var infoCard = document.createElement('div');
+            infoCard.className = 'atg-info-card' + (/itinerary/i.test(heading.textContent) ? ' atg-info-card--itinerary' : '');
+            col.insertBefore(infoCard, kids[k]);
+            infoCard.appendChild(kids[k]);
+            infoCard.appendChild(kids[k + 1]);
+        }
+    }
+
+    // merge = true  (row offers Option 1 + Option 2): Overview and Itinerary share the
+    //                left column, the price boxes get the wider right column.
+    // merge = false (no options, single "Price" box): keep three columns - Overview,
+    //                Itinerary, Price - but give the first two the same card look.
+    function mergeColumns(priceCol, merge) {
         var colRow = priceCol && priceCol.parentElement;
-        if (!colRow || colRow.classList.contains('atg-budget-row')) return;
+        if (!colRow || colRow.classList.contains('atg-budget-row') || colRow.classList.contains('atg-three-col')) return;
         if (colRow.children.length === 3 && colRow.children[2] === priceCol) {
             var colA = colRow.children[0], colB = colRow.children[1];
-            while (colB.firstChild) { colA.appendChild(colB.firstChild); }
-            colB.style.display = 'none';
-            colRow.classList.add('atg-budget-row');
-            // Overview and Itinerary each become a card (heading widget + text widget).
-            if (!colA.querySelector('.atg-info-card')) {
-                var kids = Array.prototype.slice.call(colA.children);
-                for (var k = 0; k + 1 < kids.length; k += 2) {
-                    var heading = kids[k].querySelector('.elementor-heading-title');
-                    if (!heading) { k -= 1; continue; }
-                    var infoCard = document.createElement('div');
-                    infoCard.className = 'atg-info-card' + (/itinerary/i.test(heading.textContent) ? ' atg-info-card--itinerary' : '');
-                    colA.insertBefore(infoCard, kids[k]);
-                    infoCard.appendChild(kids[k]);
-                    infoCard.appendChild(kids[k + 1]);
-                }
+            if (merge) {
+                while (colB.firstChild) { colA.appendChild(colB.firstChild); }
+                colB.style.display = 'none';
+                colRow.classList.add('atg-budget-row');
+                wrapInfoCards(colA);
+            } else {
+                colRow.classList.add('atg-three-col');
+                wrapInfoCards(colA);
+                wrapInfoCards(colB);
             }
         }
     }
@@ -989,7 +1002,10 @@ function populate_hotels(){
         // hidden by JetEngine dynamic visibility). When they exist, only tidy the layout.
         var nativeWraps = document.querySelectorAll('.atg-oplans');
         if (nativeWraps.length) {
-            Array.prototype.forEach.call(nativeWraps, function (w) { mergeColumns(w.parentElement); });
+            Array.prototype.forEach.call(nativeWraps, function (w) {
+                // Options offered = the single "Price" box was hidden by the visibility rule.
+                mergeColumns(w.parentElement, !w.querySelector('.atg-oplan--single'));
+            });
             return;
         }
         if (done) return;
@@ -1119,7 +1135,7 @@ function populate_hotels(){
             // right column (so Regular and Budget fit side by side and the row is
             // no taller than the text). Only done for rows that have a budget
             // version, i.e. Footloose - guided/escorted pages never reach here.
-            mergeColumns(grid.closest('.e-con'));
+            mergeColumns(grid.closest('.e-con'), true);
 
             // Side by side when there is room, stacked when the column is narrow.
             var layoutGrid = function () {

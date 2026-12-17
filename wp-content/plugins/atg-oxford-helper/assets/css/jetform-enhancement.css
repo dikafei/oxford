@@ -1167,3 +1167,9 @@ body .additionalfields .passenger-details-container .passenger-section .jet-form
 .atg-oplan .elementor-button { width: 100%; text-align: center; }
 .atg-oplan > .elementor-widget-heading { padding-bottom: 8px; margin-bottom: 8px; border-bottom: 1px solid #e3e7e5; }
 @media (max-width: 900px) { .atg-oplans > .atg-oplan, .atg-oplans > .atg-oplan--single { flex-basis: 100%; max-width: 100%; } }
+
+/* Rows with no options: three columns (Overview | Itinerary | Price), all as cards */
+.atg-three-col .atg-oplans > .atg-oplan--single { max-width: 100%; flex-basis: 100%; }
+.atg-three-col .atg-oplans { margin-top: -10px; }
+.atg-three-col > .e-con { align-self: flex-start; }
+@media (max-width: 900px) { .atg-three-col > .e-con { width: 100% !important; } }
