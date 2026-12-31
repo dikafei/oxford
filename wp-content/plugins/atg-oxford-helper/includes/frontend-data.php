@@ -1925,6 +1925,15 @@ function atg_get_booking_fields_by_record_id( $record_id ) {
 }
 
 function booking_summary_shortcode() {
+    // This page shows one customer's booking and is where the Stripe payment is
+    // confirmed (the payment plugin reads ?session_id= on this request) and the
+    // confirmation emails are sent, so it must never be served from the page cache:
+    // a cached copy skips PHP entirely (2026-12-31 check: LiteSpeed was caching it).
+    if ( ! defined( 'DONOTCACHEPAGE' ) ) {
+        define( 'DONOTCACHEPAGE', true );
+    }
+    do_action( 'litespeed_control_set_nocache', 'ATG booking thank-you page' );
+
     if (empty($_GET)) {
         return "<p>No booking details found.</p>";
     }
